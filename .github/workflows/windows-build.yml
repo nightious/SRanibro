@@ -1,0 +1,23 @@
+name: Windows build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: sranibro-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sranibro-app
+      - run: cargo build --locked --release --bin sranibro-rs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sranibro-windows
+          path: sranibro-app/target/release/sranibro-rs.exe
