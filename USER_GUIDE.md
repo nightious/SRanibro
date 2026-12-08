@@ -38,6 +38,8 @@ Download **`SRanibro-v0.1.11-beta-Windows.zip`** from the official release and e
 - `licenses/` — dependency notices
 - `README.txt` — quick instructions
 
+Alternatively, run **`SRanibro-<version>-Windows-Setup.exe`**. If you used the ZIP with settings beside the EXE, copy `sranibro*.toml` to `%APPDATA%\SRanibro\` first.
+
 Keep `eyebrow.bin` beside the executable. SRanibro picks the eyebrow model in this order: the file selected in Settings (if it still exists), then your own trained model `brow_data\brow.bin` in the data folder, then the bundled `eyebrow.bin`. A trained model is used even when the setting is blank. To go back to the generic model, delete or rename `brow_data\brow.bin`, or select the bundled `eyebrow.bin` in Settings.
 
 Keep `models` and `model-runtime` beside the EXE, including when updating. A blank XR5 model selection uses the bundled model; a previously selected custom file is kept. Other eyelid paths need the SRanipal model separately. See "First launch" for setup instructions.
