@@ -1,8 +1,7 @@
-
 use std::collections::{HashSet, VecDeque};
-use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::process::Command;
 
@@ -38,13 +37,13 @@ pub fn resolve(candidate: &Path) -> Option<PathBuf> {
 
 pub fn discover() -> Option<Found> {
     for (path, source) in direct_candidates() {
-        if let Some(root) = resolve(&path) {
+        if let Some(root) = resolve(&path).and_then(usable) {
             return Some(Found { root, source });
         }
     }
 
     for path in uninstall_registry_candidates() {
-        if let Some(root) = resolve(&path) {
+        if let Some(root) = resolve(&path).and_then(usable) {
             return Some(Found {
                 root,
                 source: "installed-program registry",
@@ -53,7 +52,9 @@ pub fn discover() -> Option<Found> {
     }
 
     for root in user_search_roots() {
-        if let Some(found) = bounded_find(&root, USER_SEARCH_MAX_DEPTH, USER_SEARCH_MAX_DIRS) {
+        if let Some(found) =
+            bounded_find(&root, USER_SEARCH_MAX_DEPTH, USER_SEARCH_MAX_DIRS).and_then(usable)
+        {
             return Some(Found {
                 root: found,
                 source: "limited user-folder search",
@@ -61,6 +62,15 @@ pub fn discover() -> Option<Found> {
         }
     }
     None
+}
+
+/// Keeps only a model whose weights match what EyeNet expects, so a different SRanipal
+/// version is skipped here instead of failing when tracking starts.
+/// shortcut: a rejected copy just stays missing with no message, add one if users hit it.
+fn usable(root: PathBuf) -> Option<PathBuf> {
+    let map =
+        crate::ml::tvm_params::parse_map(crate::config::model_path_in(&root).to_str()?).ok()?;
+    crate::ml::eye_net::EyeNet::new(map).ok().map(|_| root)
 }
 
 #[cfg(windows)]
@@ -133,6 +143,14 @@ fn direct_candidates() -> Vec<(PathBuf, &'static str)> {
                 push(PathBuf::from(line.trim()), "PATH");
             }
         }
+    }
+    for library in crate::device::psvr2_capi::steam_library_roots() {
+        push(
+            ["steamapps", "common", "VIVEDriver", "App", "SRanipal"]
+                .iter()
+                .fold(library, |path, part| path.join(part)),
+            "Steam (VIVE Console)",
+        );
     }
     const RELATIVE_CANDIDATES: &[&str] = &[
         "SRanipal",
@@ -379,5 +397,13 @@ mod tests {
         std::fs::write(root.join(MODEL_REL), b"model").unwrap();
         assert_eq!(bounded_find(&outer, 3, 32), Some(root));
         let _ = std::fs::remove_dir_all(outer);
+    }
+
+    #[test]
+    fn placeholder_model_is_not_usable() {
+        let root = fixture();
+        assert_eq!(resolve(&root), Some(root.clone()));
+        assert_eq!(usable(root.clone()), None);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

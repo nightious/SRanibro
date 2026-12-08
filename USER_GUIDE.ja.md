@@ -23,7 +23,7 @@ SRanibroは、対応VR HMDのアイカメラ映像を使い、まぶた・見開
 | PlayStation VR2 | SRanipal、PSVR2Toolkit、起動中のSteamVR。PlayStation VR2 Appだけでは動きません。 |
 | Pimax Dream Air / SE（XR5、ベータ） | XR5専用モデルなら不要。image transform経路ではSRanipal。 |
 
-SRanipalはSRanibroに同梱できません。Steamの**VIVE Console for SteamVR**に無料で含まれているので、利用権のあるものを使ってください。PSVR2ToolkitはSonyのSteamVRドライバーを置き換え、リリースはプレリリース版です。導入するかはご自身で判断してください。
+SRanipalはSRanibroに同梱できません。Steamの**VIVE Console for SteamVR**に無料で含まれているので、利用権のあるものを使ってください。**Settings → Setup**で**Install via Steam**をクリックし、Steamで確定してください。Linuxでは先にSteam → 設定 → 互換性 → 「他のすべてのタイトルでSteam Playを有効化」をオンにしてください。SRanibroに戻ると自動で見つかります。PSVR2ToolkitはSonyのSteamVRドライバーを置き換え、リリースはプレリリース版です。導入するかはご自身で判断してください。
 
 **SRanibroの実行にPythonとPyTorchは不要です。**自分のまゆモデルを学習する場合だけ必要で、Setupからデータフォルダーに導入できます。
 
@@ -62,7 +62,7 @@ exeは未署名のため、SmartScreenの警告が出る場合があります。
 設定、キャリブレーション、眉とEyeWideの学習データ、学習済みモデル、録画、バックアップ、ログは、すべてユーザーごとの1つのフォルダーに保存されます。Windowsでは`%APPDATA%\SRanibro\`、Linuxでは`~/.config/SRanibro/`（または`$XDG_CONFIG_HOME/SRanibro/`）です。どのインストールも同じフォルダーを使うため、インストール先を変えたり更新したりしてもデータは引き継がれます。**Settings → Tracking → Models**にフォルダーの場所が表示され、**Open**ボタンで開けます。
 
 - **旧ポータブル版。** exeの横に`sranibro*.toml`が残っている場合、初回起動時にその設定とデータフォルダーがデータフォルダーへコピーされます（古いtomlの名前をその場で変えるため、exeのあるフォルダーが書き込み可能な場合のみ）。データフォルダーにすでにあるものは上書きせず、何も削除しません。コピー後、古いtomlは`*.imported`に名前が変わります。データフォルダー側のファイルを残した場合は、その件数がログに出ます。古いファイルは`*.imported`として残っています。コピーできなかったデータファイルがあっても古いtomlの名前は変わり、インポートは再試行しません。ログには失敗した件数と最初のエラーが出ます。そのファイルは古いフォルダーに残っているので、手動でコピーしてください。設定のtoml自体をコピーまたは名前変更できない場合は、代わりに初期設定を作ってしまわないよう、エラーを表示して起動しません。原因を直してから再度起動してください。
-- **インポートした設定の絶対パス**は、古いフォルダーを指したままです。古いフォルダーがなくなると、眉とEyeWideのモデルはデータフォルダー内のコピーを使います。SRanipalモデルのファイルが見つからない場合はSRanipalフォルダー（Settingsで指定したフォルダー、なければデータフォルダー内の`SRanipal\`）のモデルを、Pythonが見つからない場合は`vr_eyebrow`フォルダー内の`.venv`を使います。SRanipalと`vr_eyebrow`のフォルダーのパス自体は切り替わらず、どちらのフォルダーもコピーされません。古いフォルダーを削除する前に、`SRanipal\`と`vr_eyebrow\`をデータフォルダーへ移し、Settingsのそれらの欄を空にしてください。
+- **インポートした設定の絶対パス**は、古いフォルダーを指したままです。古いフォルダーがなくなると、眉とEyeWideのモデルはデータフォルダー内のコピーを使います。SRanipalモデルのファイルが見つからない場合はSRanipalフォルダー（Settingsで指定したフォルダー、なければデータフォルダー内の`SRanipal\`）のモデルを、Pythonが見つからない場合は`vr_eyebrow`フォルダー内の`.venv`を使います。保存されたSRanipalと`vr_eyebrow`のフォルダーのパスは、そのフォルダーがなくなっていれば起動時に消去され、改めて探します（SRanipalはデータフォルダーとSteam、`vr_eyebrow`はデータフォルダー）。どちらのフォルダーもコピーされません。古いフォルダーを削除する前に、`SRanipal\`と`vr_eyebrow\`をデータフォルダーへ移してください。
 - **SRanipalモデル。** 利用権のある`SRanipal`フォルダーをデータフォルダーに入れてください（`<データフォルダー>\SRanipal\model\...`）。SettingsのSRanipalのパスが空欄なら自動で見つかります。
 - **まゆ学習用ツール。** **Settings → Setup**の*Eyebrow training tools*にある**Install**（またはFull retrainカードの**Install training tools**）を押すと、最新のuv、Python 3.12、CPU版PyTorch、[vr_eyebrow](https://github.com/challenger0303/vr_eyebrow)プロジェクト（MIT）を`<データフォルダー>\vr_eyebrow`にダウンロードします（ダウンロードはWindowsで約260 MB、Linuxで約350 MB。ディスク使用量は約1 GB）。**Update**で再実行すると最新版を取得します。`.venv`は作り直されますが、記録データは変わりません。Settings → Advancedで指定した`vr_eyebrow`フォルダーはそのまま使い、上書きしません。
 

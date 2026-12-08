@@ -16419,9 +16419,9 @@ impl App {
                 if !self.sranipal_quiet {
                     self.reload_msg = Some((
                         if cfg!(target_os = "linux") {
-                            "EyePrediction model was not found. Choose its params file manually."
+                            "EyePrediction model was not found. Use Install via Steam in Setup, or choose its params file."
                         } else {
-                            "SRanipal was not found. Choose sr_runtime.exe manually."
+                            "SRanipal was not found. Use Install via Steam in Setup, or choose sr_runtime.exe."
                         }
                         .into(),
                         WARN,
@@ -16472,6 +16472,10 @@ impl App {
     /// Re-checks the Setup items when the window gains focus (and on the first frame), so
     /// something installed in another window shows up without a restart.
     fn recheck_setup_on_focus(&mut self, ctx: &egui::Context) {
+        // Wait for a running reload (startup included) so it doesn't use up the first focus gain.
+        if self.reload_job.is_some() {
+            return;
+        }
         let focused = ctx.input(|input| input.focused);
         let gained = match self.setup_focused.replace(focused) {
             None => true,
@@ -16486,10 +16490,7 @@ impl App {
             .setup_assets
             .iter()
             .any(|a| a.fix == crate::config::AssetFix::FindSranipal && !a.present);
-        if sranipal_missing
-            && self.sranipal_discovery_job.is_none()
-            && self.reload_job.is_none()
-        {
+        if sranipal_missing && self.sranipal_discovery_job.is_none() {
             self.start_sranipal_discovery(ctx, true, true);
         }
     }
@@ -16583,7 +16584,7 @@ impl App {
                         AssetFix::OpenUrl(_) => button(ui, "Get", true, item.fix),
                         AssetFix::FindSranipal => {
                             button(ui, if searching { "Searching..." } else { "Find" }, !searching, item.fix);
-                            button(ui, "Get SRanipal", true, AssetFix::OpenUrl(crate::config::VIVE_CONSOLE_URL));
+                            button(ui, "Install via Steam", true, AssetFix::OpenUrl(crate::config::VIVE_CONSOLE_INSTALL_URL));
                         }
                         AssetFix::InstallVrcftModule => {
                             button(ui, if item.present { "Reinstall" } else { "Install" }, true, item.fix)
@@ -16634,7 +16635,25 @@ impl App {
         let confirmed = self.setup_confirm.take() == Some(fix);
         match fix {
             AssetFix::None => {}
-            AssetFix::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
+            AssetFix::OpenUrl(url) if url.starts_with("http") => ctx.open_url(egui::OpenUrl::new_tab(url)),
+            AssetFix::OpenUrl(url) => {
+                // Without Steam a steam:// link only gets an OS error, so open the store page instead.
+                // xdg-open exits non-zero when nothing handles steam://; explorer always exits 1.
+                // A thread, since the Steam lookup probes every drive letter on Windows.
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    let opener = if cfg!(windows) { "explorer" } else { "xdg-open" };
+                    // On Windows a leftover X:\SteamLibrary counts as a library, so require the client itself.
+                    let opened = crate::device::psvr2_capi::steam_library_roots()
+                        .iter()
+                        .any(|root| !cfg!(windows) || root.join("steam.exe").is_file())
+                        && std::process::Command::new(opener).arg(url).status().is_ok_and(|s| s.success() || cfg!(windows));
+                    if !opened {
+                        ctx.open_url(egui::OpenUrl::new_tab(crate::config::VIVE_CONSOLE_URL));
+                        ctx.request_repaint();
+                    }
+                });
+            }
             AssetFix::FindSranipal => self.start_sranipal_discovery(ctx, true, false),
             AssetFix::InstallVrcftModule => {
                 let Some(dest) = crate::setup_install::vrcft_module_dir() else {
@@ -17670,7 +17689,6 @@ impl App {
                 self.last_eye_texture_generation = [0; 2];
                 self.last = [0; 5];
                 self.last_t = Instant::now();
-                self.setup_assets = self.setup_check();
                 if startup {
                     self.reseat_assist = WearingPositionAssist::load(reseat_reference_context(
                         &self.config,
@@ -17706,6 +17724,8 @@ impl App {
                 self.reload_msg = Some((format!("reload failed: {e}"), ERR));
             }
         }
+        // Also after a failed reload: the settings changed even though tracking didn't start.
+        self.setup_assets = self.setup_check();
     }
 }
 

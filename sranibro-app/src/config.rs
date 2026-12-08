@@ -955,11 +955,13 @@ pub enum AssetFix {
     OpenUrl(&'static str),
     InstallVrcftModule,
     InstallTrainingEnv,
-    /// Search for an installed SRanipal; the card also links `VIVE_CONSOLE_URL`.
+    /// Search for an installed SRanipal; the card also links `VIVE_CONSOLE_INSTALL_URL`.
     FindSranipal,
 }
 
 pub const VIVE_CONSOLE_URL: &str = "https://store.steampowered.com/app/1635730/";
+/// Asks Steam to install VIVE Console; `VIVE_CONSOLE_URL` is the fallback without Steam.
+pub const VIVE_CONSOLE_INSTALL_URL: &str = "steam://install/1635730";
 pub const RELEASES_URL: &str = "https://github.com/challenger0303/SRanibro/releases/latest";
 pub const PSVR2_TOOLKIT_URL: &str = "https://github.com/BnuuySolutions/PSVR2Toolkit/releases";
 
@@ -988,6 +990,7 @@ impl Config {
             Ok(text) => match toml::from_str::<Config>(&text) {
                 Ok(mut cfg) => {
                     cfg.migrate_legacy_mapping();
+                    cfg.forget_missing_asset_paths();
                     (cfg, None)
                 }
                 Err(error) => match quarantine_invalid_config(path) {
@@ -1034,6 +1037,26 @@ impl Config {
         };
         cfg.enforce_build_variant();
         (cfg, warning)
+    }
+
+    /// Saved absolute paths that no longer exist (an old install, a deleted folder) read as unset,
+    /// so Settings shows them blank and the automatic search and fallbacks take over.
+    /// `wide_model` stays: its fallback looks up the same file name in the data folder.
+    /// shortcut: a path on an unplugged drive is forgotten too, keep those if users ask.
+    fn forget_missing_asset_paths(&mut self) {
+        let a = &mut self.assets;
+        for path in [
+            &mut a.ml_model,
+            &mut a.sranipal_dir,
+            &mut a.varjo_lib,
+            &mut a.brow_model,
+            &mut a.python_exe,
+            &mut a.vr_eyebrow_dir,
+        ] {
+            if path.as_deref().map(|p| Path::new(p.trim())).is_some_and(|p| p.is_absolute() && !p.exists()) {
+                *path = None;
+            }
+        }
     }
 
     fn enforce_build_variant(&mut self) {
@@ -1511,9 +1534,16 @@ impl Config {
                 present: exists(&ml),
                 path: ml,
                 required: true,
-                gates: "Eyelid tracking needs it. Install VIVE Console for SteamVR (free on Steam), \
-                        then Find; or put the SRanipal folder in the data folder."
-                    .into(),
+                gates: if cfg!(target_os = "linux") {
+                    "Eyelid tracking needs it. First turn on Steam → Settings → Compatibility → \
+                     Enable Steam Play for all other titles. Then click Install via Steam (VIVE \
+                     Console for SteamVR, free) and accept in Steam; SRanibro finds it when you \
+                     switch back."
+                } else {
+                    "Eyelid tracking needs it. Click Install via Steam (VIVE Console for SteamVR, \
+                     free) and accept in Steam; SRanibro finds it when you switch back."
+                }
+                .into(),
                 fix: AssetFix::FindSranipal,
             });
         }
@@ -2574,6 +2604,24 @@ mod tests {
         assert!(!item().present, "a venv without train.py is not usable");
         std::fs::write(veb.join("train.py"), b"").unwrap();
         assert!(item().present);
+    }
+
+    #[test]
+    fn load_forgets_saved_paths_that_are_gone() {
+        let dir = fresh_dir("load_dead_paths");
+        let gone = dir.join("gone");
+        let path = dir.join("sranibro.toml");
+        let toml = format!(
+            "[assets]\nsranipal_dir = '{0}'\nwide_model = '{0}'\nvr_eyebrow_dir = '{1}'\nbrow_model = 'eyebrow.bin'\n",
+            gone.display(),
+            dir.display()
+        );
+        std::fs::write(&path, toml).unwrap();
+        let (config, _) = Config::load(&path);
+        assert_eq!(config.assets.sranipal_dir, None);
+        assert_eq!(config.assets.wide_model, Some(gone.to_string_lossy().into_owned()));
+        assert_eq!(config.assets.vr_eyebrow_dir, Some(dir.to_string_lossy().into_owned()));
+        assert_eq!(config.assets.brow_model.as_deref(), Some("eyebrow.bin"));
     }
 
     #[test]
