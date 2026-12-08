@@ -17652,7 +17652,6 @@ impl App {
                 self.last_eye_texture_generation = [0; 2];
                 self.last = [0; 5];
                 self.last_t = Instant::now();
-                self.setup_assets = self.setup_check();
                 if startup {
                     self.reseat_assist = WearingPositionAssist::load(reseat_reference_context(
                         &self.config,
@@ -17686,10 +17685,10 @@ impl App {
             Err(e) => {
                 eprintln!("[ui] reload failed: {e}");
                 self.reload_msg = Some((format!("reload failed: {e}"), ERR));
-                // The settings changed even though tracking didn't start; Setup must show what they need.
-                self.setup_assets = self.setup_check();
             }
         }
+        // Also after a failed reload: the settings changed even though tracking didn't start.
+        self.setup_assets = self.setup_check();
     }
 }
 
