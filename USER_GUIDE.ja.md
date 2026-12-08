@@ -43,6 +43,8 @@ SRanipalはSRanibroに同梱できません。Steamの**VIVE Console for SteamVR
 - `licenses/` — 依存ライブラリのライセンス表記
 - `README.txt` — 簡単な案内
 
+インストーラー **`SRanibro-<version>-Windows-Setup.exe`** を使うこともできます。ZIP版でexeと同じフォルダーに設定を置いていた場合は、先に`sranibro*.toml`を`%APPDATA%\SRanibro\`へコピーしてください。
+
 `eyebrow.bin`はexeと同じフォルダーに置いてください。眉モデルは次の順で選ばれます：Settingsで選択したファイル（存在する場合）、データフォルダー内の自分で学習したモデル`brow_data\brow.bin`、同梱の`eyebrow.bin`。設定が空欄でも、学習済みモデルがあればそちらを使います。汎用モデルに戻すには、`brow_data\brow.bin`を削除するか名前を変えるか、Settingsで同梱の`eyebrow.bin`を選択してください。
 
 更新時も`models`と`model-runtime`をexeと一緒に配置してください。XR5モデルの選択が空欄なら同梱モデルを使い、選択済みの個人ファイルはそのまま保持します。他のまぶた処理ではSRanipalモデルが別途必要です。指定方法は「最初の起動」を参照してください。
