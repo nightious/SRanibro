@@ -1,0 +1,59 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  # Models, model-runtime, eyebrow.bin and the VRCFT module are not in the repo; take them from this official release.
+  BASE_RELEASE: v0.1.11-beta
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sranibro-app
+
+      - name: Build SRanibro.exe
+        working-directory: sranibro-app
+        run: cargo build --locked --release --bin sranibro-rs
+
+      - name: Assemble package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ver = "0.1.11-fork.$($env:GITHUB_SHA.Substring(0,7))"
+          "APP_VER=$ver" >> $env:GITHUB_ENV
+          gh release download $env:BASE_RELEASE -R challenger0303/SRanibro -p "SRanibro-$env:BASE_RELEASE-Windows.zip" -D base
+          Expand-Archive "base/SRanibro-$env:BASE_RELEASE-Windows.zip" pkg
+          Copy-Item sranibro-app/target/release/sranibro-rs.exe pkg/SRanibro.exe -Force
+          # They describe the official exe, not this one.
+          Remove-Item pkg/BUILD-INFO.json, pkg/SHA256SUMS.txt -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SRanibro-${{ env.APP_VER }}-Windows
+          path: pkg/
+
+      - name: Build installer
+        run: |
+          Expand-Archive pkg/SRanibro-VRCFT-module.zip pkg/vrcft
+          choco install innosetup -y --no-progress
+          $iss = "sranibro-app/packaging/windows/SRanibro.iss"
+          # The .iss requires FileVersion >= 0.1.12, but Cargo.toml is still 0.1.11-beta; this exe does have service-setup.
+          (Get-Content $iss) -replace 'PackVersionComponents\(0, 1, 12, 0\)', 'PackVersionComponents(0, 1, 11, 0)' | Set-Content $iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSrcDir=$PWD\pkg" "/DAppVer=$env:APP_VER" $iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SRanibro-${{ env.APP_VER }}-Windows-Setup
+          path: sranibro-app/packaging/windows/Output/*.exe
