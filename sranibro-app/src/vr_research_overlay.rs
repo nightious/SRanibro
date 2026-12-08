@@ -291,7 +291,7 @@ mod windows_impl {
     use super::*;
     use font8x8::{UnicodeFonts, BASIC_FONTS};
     use std::collections::HashSet;
-    use std::ffi::{c_char, c_void, CString, OsStr};
+    use std::ffi::{c_char, c_void, CStr, CString, OsStr};
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
     use windows_sys::Win32::Foundation::{FreeLibrary, HMODULE};
