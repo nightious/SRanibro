@@ -1,3 +1,9 @@
+> [!WARNING]
+> # ⚠️ TEMPORARY FORK
+> **This is a temporary fork of [challenger0303/SRanibro](https://github.com/challenger0303/SRanibro) with fixes and quality-of-life improvements, kept only until the main project adopts them.**
+>
+> **It combines open pull requests [#4](https://github.com/challenger0303/SRanibro/pull/4), [#6](https://github.com/challenger0303/SRanibro/pull/6), [#8](https://github.com/challenger0303/SRanibro/pull/8), [#9](https://github.com/challenger0303/SRanibro/pull/9) and [#10](https://github.com/challenger0303/SRanibro/pull/10). Windows test builds are under [Actions](https://github.com/nightious/SRanibro/actions/workflows/windows-build.yml). For official releases, use the main project.**
+
 # SRanibro
 
 Eye and eyelid tracking for VR. Bring gaze, blinks, EyeWide and eyebrows to VRCFaceTracking.
