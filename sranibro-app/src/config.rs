@@ -865,8 +865,6 @@ pub struct Ui {
     pub eyelid_inference_backend: EyelidInferenceBackend,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub eyelid_response_links: BTreeMap<String, bool>,
-    pub steamvr_autostart: bool,
-    pub close_with_steamvr: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -911,8 +909,6 @@ impl Default for Ui {
             eyebrow_enabled: true,
             eyelid_inference_backend: EyelidInferenceBackend::default(),
             eyelid_response_links: BTreeMap::new(),
-            steamvr_autostart: false,
-            close_with_steamvr: false,
         }
     }
 }
@@ -1890,8 +1886,6 @@ eye_camera_preview = false
 recording_audio_cues = true
 wearing_memory_enabled = true
 eye_wide_enabled = true
-steamvr_autostart = false
-close_with_steamvr = false
 "#;
 
 #[cfg(test)]
