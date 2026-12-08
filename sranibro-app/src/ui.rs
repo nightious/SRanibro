@@ -2334,6 +2334,8 @@ struct App {
     gaze_residual_window_elevated: bool,
     vr_research_overlay: VrResearchOverlay,
     #[cfg(windows)]
+    steamvr_autostart_job: Option<std::process::Child>,
+    #[cfg(windows)]
     steamvr_watch: Option<SteamVrWatch>,
     #[cfg(windows)]
     steamvr_msg: Option<(String, Color32)>,
@@ -2516,6 +2518,8 @@ impl App {
             gaze_residual_export_thread: None,
             gaze_residual_window_elevated: false,
             vr_research_overlay: VrResearchOverlay::new(),
+            #[cfg(windows)]
+            steamvr_autostart_job: None,
             #[cfg(windows)]
             steamvr_msg: steamvr_watch
                 .as_ref()
@@ -17211,6 +17215,28 @@ impl App {
                 ui.label(h3("SteamVR"));
                 ui.add_space(SP2);
                 if ui
+                    .add_enabled(
+                        self.steamvr_autostart_job.is_none(),
+                        egui::Checkbox::new(
+                            &mut self.config.ui.steamvr_autostart,
+                            "Launch SRanibro when SteamVR starts",
+                        ),
+                    )
+                    .changed()
+                {
+                    let enabled = self.config.ui.steamvr_autostart;
+                    match spawn_steamvr_helper(&[
+                        "steamvr-autostart",
+                        if enabled { "on" } else { "off" },
+                    ]) {
+                        Ok(child) => self.steamvr_autostart_job = Some(child),
+                        Err(error) => {
+                            self.config.ui.steamvr_autostart = !enabled;
+                            self.steamvr_msg = Some((error, ERR));
+                        }
+                    }
+                }
+                if ui
                     .checkbox(
                         &mut self.config.ui.close_with_steamvr,
                         "Close SRanibro when SteamVR exits",
@@ -17226,6 +17252,9 @@ impl App {
                     }
                     self.save_steamvr_settings();
                 }
+                ui.label(label(
+                    "SteamVR must be running to change Launch. Re-tick it after moving the app.",
+                ));
                 if let Some((message, color)) = &self.steamvr_msg {
                     ui.label(egui::RichText::new(message).size(11.0 * S).color(*color));
                 }
@@ -17466,6 +17495,33 @@ impl App {
 
     #[cfg(windows)]
     fn poll_steamvr(&mut self, ctx: &egui::Context) {
+        if let Some(child) = &mut self.steamvr_autostart_job {
+            if let Some(result) = finished_helper(child) {
+                // The checkbox is disabled while the job runs, so the config still holds the requested value.
+                let enabled = self.config.ui.steamvr_autostart;
+                self.steamvr_autostart_job = None;
+                match result {
+                    Ok(()) => {
+                        self.steamvr_msg = Some((
+                            if enabled {
+                                "SteamVR will start SRanibro".into()
+                            } else {
+                                "SRanibro removed from SteamVR startup".into()
+                            },
+                            OK,
+                        ));
+                        // Saved only after SteamVR confirms, so a save error is not hidden by the OK message.
+                        self.save_steamvr_settings();
+                    }
+                    Err(error) => {
+                        self.config.ui.steamvr_autostart = !enabled;
+                        // Another save during the job may have written the requested value.
+                        self.save_steamvr_settings();
+                        self.steamvr_msg = Some((error, ERR));
+                    }
+                }
+            }
+        }
         if let Some(result) = self.steamvr_watch.as_mut().and_then(|w| finished_helper(&mut w.0)) {
             self.steamvr_watch = None;
             match result {
