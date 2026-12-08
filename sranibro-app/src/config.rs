@@ -855,6 +855,7 @@ pub struct Ui {
     pub steamvr_overlay: bool,
     pub steamvr_dashboard: bool,
     pub steamvr_autostart: bool,
+    pub close_with_steamvr: bool,
     pub eye_camera_preview: bool,
     pub recording_audio_cues: bool,
     pub wearing_memory_enabled: bool,
@@ -901,6 +902,7 @@ impl Default for Ui {
             steamvr_overlay: true,
             steamvr_dashboard: true,
             steamvr_autostart: false,
+            close_with_steamvr: false,
             eye_camera_preview: false,
             recording_audio_cues: true,
             wearing_memory_enabled: true,
@@ -1882,6 +1884,7 @@ eye_image_port = 5556
 steamvr_overlay = true
 steamvr_dashboard = true
 steamvr_autostart = false
+close_with_steamvr = false
 eye_camera_preview = false
 recording_audio_cues = true
 wearing_memory_enabled = true
