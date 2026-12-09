@@ -240,6 +240,15 @@ fn brow_model_path_in(
         .or(explicit)
 }
 
+/// Fit-in-app backbone: the chosen model unless it is a previous personal fit (fitting on
+/// top of one drifts), else the bundled model.
+fn brow_base_model_path_in(explicit: Option<PathBuf>, exe_dir: Option<&Path>) -> Option<PathBuf> {
+    // Any brow_data folder, so an imported old install's absolute path to its fit is skipped too.
+    explicit
+        .filter(|p| p.is_file() && !p.components().any(|c| c.as_os_str() == "brow_data"))
+        .or_else(|| exe_dir.and_then(bundled_brow_model_path_in))
+}
+
 fn wide_model_path_in(explicit: PathBuf, base: &Path) -> PathBuf {
     if explicit.is_file() {
         return explicit;
@@ -954,6 +963,7 @@ pub enum AssetFix {
 pub const VIVE_CONSOLE_URL: &str = "https://store.steampowered.com/app/1635730/";
 /// Asks Steam to install VIVE Console; `VIVE_CONSOLE_URL` is the fallback without Steam.
 pub const VIVE_CONSOLE_INSTALL_URL: &str = "steam://install/1635730";
+pub const RELEASES_URL: &str = "https://github.com/challenger0303/SRanibro/releases/latest";
 pub const PSVR2_TOOLKIT_URL: &str = "https://github.com/BnuuySolutions/PSVR2Toolkit/releases";
 
 impl Config {
@@ -1445,6 +1455,13 @@ impl Config {
         )
     }
 
+    pub fn brow_base_model_path(&self) -> Option<PathBuf> {
+        brow_base_model_path_in(
+            nonempty(&self.assets.brow_model).map(PathBuf::from),
+            exe_dir().as_deref(),
+        )
+    }
+
     pub fn wide_model_path(&self) -> Option<PathBuf> {
         nonempty(&self.assets.wide_model).map(|p| wide_model_path_in(PathBuf::from(p), &base_dir()))
     }
@@ -1507,8 +1524,8 @@ impl Config {
             {
                 let model = Some(crate::ml::external_eyelid::resolve(self.xr5_research.model_file()));
                 let runtime = crate::ml::external_eyelid::runtime_library_path().ok();
-                out.push(AssetStatus { label: "XR5 eyelid model", present: exists(&model), path: model, required: true, gates: "Restore the models folder from the SRanibro release archive.".into(), fix: AssetFix::None });
-                out.push(AssetStatus { label: "XR5 model runtime", present: exists(&runtime), path: runtime, required: true, gates: "Restore the model-runtime folder from the SRanibro release archive.".into(), fix: AssetFix::None });
+                out.push(AssetStatus { label: "XR5 eyelid model", present: exists(&model), path: model, required: true, gates: "Restore the models folder from the SRanibro release archive.".into(), fix: AssetFix::OpenUrl(RELEASES_URL) });
+                out.push(AssetStatus { label: "XR5 model runtime", present: exists(&runtime), path: runtime, required: true, gates: "Restore the model-runtime folder from the SRanibro release archive.".into(), fix: AssetFix::OpenUrl(RELEASES_URL) });
             }
         } else {
             let ml = self.ml_params_path();
@@ -1559,19 +1576,17 @@ impl Config {
             });
         }
 
-        // Only offered with vr_eyebrow present: it is what the environment is for.
-        if let Some(veb) = self.vr_eyebrow_dir_path().filter(|d| d.join("train.py").is_file()) {
-            let python = self.python_exe_path();
-            let installing = veb.join(crate::setup_install::TRAINING_INSTALL_MARKER);
-            out.push(AssetStatus {
-                label: "Eyebrow training tools",
-                present: exists(&python) && !installing.exists(),
-                path: python,
-                required: false,
-                gates: "Python and PyTorch for Train & bake. Not needed to run SRanibro.".into(),
-                fix: AssetFix::InstallTrainingEnv,
-            });
-        }
+        let veb = self.vr_eyebrow_dir_path().unwrap_or_else(|| base_dir().join("vr_eyebrow"));
+        let python = self.python_exe_path();
+        let installing = veb.join(crate::setup_install::TRAINING_INSTALL_MARKER);
+        out.push(AssetStatus {
+            label: "Eyebrow training tools",
+            present: veb.join("train.py").is_file() && exists(&python) && !installing.exists(),
+            path: python,
+            required: false,
+            gates: "The vr_eyebrow project, Python and PyTorch for Full retrain. Not needed to run SRanibro or Quick fit.".into(),
+            fix: AssetFix::InstallTrainingEnv,
+        });
         out
     }
 
@@ -2261,6 +2276,26 @@ mod tests {
     }
 
     #[test]
+    fn brow_base_model_skips_personal_fits() {
+        let root = fresh_dir("brow_base");
+        let (base, exe) = (root.join("data"), root.join("exe"));
+        let trained = base.join("brow_data/brow.bin");
+        put(&trained, b"trained");
+        assert_eq!(brow_base_model_path_in(Some(trained.clone()), Some(&exe)), None);
+        let bundled = exe.join("eyebrow.bin");
+        put(&bundled, b"generic");
+        assert_eq!(brow_base_model_path_in(Some(trained), Some(&exe)), Some(bundled.clone()));
+        let chosen = root.join("mine/brow.bin");
+        put(&chosen, b"chosen");
+        assert_eq!(brow_base_model_path_in(Some(chosen.clone()), Some(&exe)), Some(chosen));
+        assert_eq!(brow_base_model_path_in(Some(root.join("gone.bin")), Some(&exe)), Some(bundled.clone()));
+        let old_install = root.join("old-portable/brow_data/brow.bin");
+        put(&old_install, b"old fit");
+        assert_eq!(brow_base_model_path_in(Some(old_install), Some(&exe)), Some(bundled));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn wide_fallback_same_name_then_newest_by_name() {
         let root = fresh_dir("wide_fallback");
         let models = root.join("wide_data/models");
@@ -2493,9 +2528,11 @@ mod tests {
     fn linux_xr5_readiness_uses_its_native_assets_and_camera_only_needs_none() {
         let mut config = Config::default();
         let assets = config.check_assets();
-        assert_eq!(assets.len(), 2);
+        assert_eq!(assets.len(), 3);
         assert_eq!(assets[0].label, "XR5 eyelid model");
         assert_eq!(assets[1].label, "XR5 model runtime");
+        assert_eq!(assets[2].label, "Eyebrow training tools");
+        assert!(!assets[2].required);
         config.ui.inference_enabled = false;
         assert!(config.missing_required().is_empty());
     }
@@ -2560,15 +2597,18 @@ mod tests {
     }
 
     #[test]
-    fn training_tools_item_needs_vr_eyebrow() {
+    fn training_tools_item_is_always_listed() {
         let veb = fresh_dir("setup_training");
         let mut config = Config::default();
         config.assets.vr_eyebrow_dir = Some(veb.to_string_lossy().into_owned());
-        assert!(!asset_labels(&config).contains(&"Eyebrow training tools"));
+        let item = || config.check_assets().into_iter().find(|a| a.label == "Eyebrow training tools").unwrap();
+        assert!(!item().required && !item().present);
+        assert_eq!(item().fix, AssetFix::InstallTrainingEnv);
+        let py = if cfg!(windows) { veb.join(".venv/Scripts/python.exe") } else { veb.join(".venv/bin/python") };
+        put(&py, b"");
+        assert!(!item().present, "a venv without train.py is not usable");
         std::fs::write(veb.join("train.py"), b"").unwrap();
-        let item = config.check_assets().into_iter().find(|a| a.label == "Eyebrow training tools").unwrap();
-        assert!(!item.required && !item.present);
-        assert_eq!(item.fix, AssetFix::InstallTrainingEnv);
+        assert!(item().present);
     }
 
     #[test]
